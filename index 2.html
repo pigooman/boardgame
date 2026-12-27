@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎲 桌遊圖鑑</title>
+<style>
+:root{--bg:#f0f0f0;--ink:#171717;--muted:#777;--chip:#718096;--line:#ccc;--panel:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Noto Sans TC",sans-serif}
+header{padding:20px 16px 8px;text-align:center}h1{font-size:30px;font-weight:500;margin:0}
+main{max-width:1100px;margin:auto;padding:8px 14px 60px}
+.filters{display:grid;gap:13px;margin:8px auto 20px}
+.filter-group{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.chip{border:0;border-radius:11px;background:var(--chip);color:white;padding:7px 15px;font-size:clamp(17px,4vw,27px);box-shadow:0 2px 5px #0002;cursor:pointer}
+.chip.active{background:#293b55;outline:3px solid #aab6c6}.chip.clear{font-size:14px;background:#555}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+input,select,.action{font:inherit;border:1px solid #bbb;border-radius:8px;padding:9px 11px;background:white;color:#222}
+input{flex:1;min-width:170px}.action{cursor:pointer}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 12px}
+.stat{background:#fff;border:2px solid #ccc;min-height:105px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px}
+.stat strong{font-size:clamp(25px,5vw,38px);font-weight:400}.stat span{font-size:25px;color:#777}.stat .selected{background:red;color:#fff;border-radius:25px;padding:0 12px;font-size:24px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{background:white;border:2px solid #ccc;min-height:120px;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;cursor:pointer;padding:28px 10px 12px}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.20}
+.card .content{position:relative;z-index:1;width:100%}.players{position:absolute;top:9px;left:10px;background:#666;color:#fff;border-radius:20px;padding:1px 13px;font-size:14px}
+.name{font-size:clamp(19px,4vw,32px);line-height:1.35;font-weight:400;overflow-wrap:anywhere}
+.sub{font-size:15px;color:#777;margin-top:3px}.empty,.status{padding:24px;text-align:center;color:#666}
+.modal{display:none;position:fixed;inset:0;background:#000b;z-index:10;align-items:center;justify-content:center;padding:14px}.modal.open{display:flex}
+.dialog{background:#fff;width:min(760px,100%);max-height:92vh;overflow:auto;padding:18px;border-radius:12px}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.dialog h2{margin:0;font-size:25px}.close{font-size:23px;border:0;background:transparent}
+.detail-img{display:block;max-width:100%;max-height:260px;object-fit:contain;margin:12px auto}
+table{width:100%;border-collapse:collapse;margin-top:12px}td{padding:8px;border-bottom:1px solid #ddd;vertical-align:top}td:first-child{width:34%;color:#666}
+a{color:#345b8c}footer{text-align:center;color:#777;font-size:12px;margin:22px 0}
+@media(min-width:760px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.filters{gap:16px}.card{min-height:145px}}
+</style></head>
+<body>
+<header><h1>🎲</h1></header>
+<main>
+<section id="filters" class="filters"></section>
+<div class="toolbar">
+<input id="search" placeholder="搜尋遊戲名稱、BGG 編號或任何欄位…">
+<select id="sort"><option value="source">依原始清單順序</option><option value="name">名稱排序</option><option value="id">BGG ID 排序</option></select>
+<button class="action" id="clear">清除篩選</button><button class="action" id="refresh">↻ 更新</button>
+</div>
+<div class="stats">
+<div class="stat"><strong>Total</strong><span id="filtered" class="selected">0</span><span id="total">0</span></div>
+<div class="stat"><strong id="summary">桌遊清單</strong><span id="summary2">載入中…</span></div>
+</div>
+<div id="status" class="status">正在讀取 Google 試算表…</div>
+<section id="grid" class="grid"></section>
+<footer>清單資料來自 Google 試算表；遊戲圖片及 BGG 資訊由 BoardGameGeek 提供。</footer>
+</main>
+<div class="modal" id="modal"><div class="dialog">
+<div class="dialog-head"><h2 id="detailName"></h2><button class="close" id="close">✕</button></div>
+<img class="detail-img" id="detailImage" alt="">
+<div id="detailTable"></div><p><a id="bggLink" target="_blank" rel="noopener">在 BoardGameGeek 查看 ↗</a></p>
+</div></div>
+<script>
+const SHEET_CSV="https://docs.google.com/spreadsheets/d/e/2PACX-1vS1aguspmMWUxSpVL8lMw2q7-3r80TE1SZtXBjMhzYgBj8YB4aBpIPdPxNFCz_mIi8mVweXRfMuhVR6/pub?output=csv";
+const BGG_API="https://boardgamegeek.com/xmlapi2/thing?id=";
+let headers=[],games=[],filters={category:null,players:null,time:null},imageCache=new Map(),facetCols={category:-1,players:-1,time:-1};
+const $=s=>document.querySelector(s);
+function parseCSV(t){let rows=[],row=[],cell="",q=false;for(let i=0;i<t.length;i++){let c=t[i],n=t[i+1];if(c==='"'&&q&&n==='"'){cell+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){row.push(cell);cell=""}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&n==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=""}else cell+=c}row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows}
+function norm(s){return String(s??"").toLowerCase().replace(/[\s_\-（）()]/g,"").trim()}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function splitVals(v){return String(v||"").split(/[,，、;；/|]+/).map(x=>x.trim()).filter(Boolean)}
+function rangeNums(v){let s=String(v||"");let m=s.match(/\d+/g);return m?m.map(Number):[]}
+function detect(){
+ const n=headers.map(norm);
+ let id=n.findIndex(x=>["bggid","bgg編號","編號","boardgamegeekid","遊戲id","id","bgg"].includes(x));
+ if(id<0)id=headers.findIndex(h=>/bgg/i.test(h));
+ if(id<0)id=0;
+ let name=n.findIndex(x=>["遊戲名稱","桌遊名稱","名稱","遊戲","name","title","boardgame"].includes(x));
+ if(name<0)name=n.findIndex((x,i)=>i!==id&&/(name|名稱|遊戲)/.test(x));
+ if(name<0)name=id===0?1:0;
+ facetCols.category=n.findIndex(x=>/(類型|分類|機制|主題|tag|category|type|theme)/i.test(x));
+ facetCols.players=n.findIndex(x=>/(人數|玩家|player|人)/i.test(x));
+ facetCols.time=n.findIndex(x=>/(時間|遊玩時間|time|duration|分鐘)/i.test(x));
+ return {id,name};
+}
+function makeGameObjects(rows){
+ headers=rows[0].map((h,i)=>h.trim()||`欄位${i+1}`);
+ let {id,name}=detect();
+ return rows.slice(1).map((r,i)=>{let vals=headers.map((_,j)=>(r[j]||"").trim());let raw=vals[id],m=raw.match(/\d{3,8}/);if(!m)return null;return {id:m[0],name:vals[name]||`BGG ${m[0]}`,vals,source:i}}).filter(Boolean)
+}
+function buttonGroup(title,values,key){
+ if(!values.length)return "";
+ return `<div class="filter-group" data-group="${key}" aria-label="${title}">${values.map(v=>`<button class="chip ${filters[key]===v?"active":""}" data-key="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div>`;
+}
+function buildFilters(){
+ let cat=[],players=[],times=[];
+ if(facetCols.category>=0)games.forEach(g=>cat.push(...splitVals(g.vals[facetCols.category])));
+ cat=[...new Set(cat)];
+ if(facetCols.players>=0)games.forEach(g=>{let ns=rangeNums(g.vals[facetCols.players]);if(ns.length){let lo=Math.min(...ns),hi=Math.max(...ns);players.push(`${lo}人${hi!==lo?`~${hi}人`:""}`)}});
+ players=[...new Set(players)];
+ if(facetCols.time>=0)games.forEach(g=>{let ns=rangeNums(g.vals[facetCols.time]);if(ns.length)times.push(...ns.map(n=>n>=120?`${Math.round(n/60)}小時`:`${n}分鐘`))});
+ times=[...new Set(times)].sort((a,b)=>timeValue(a)-timeValue(b));
+ // If the source has category/player/time columns, derive chips from actual values; otherwise keep the corresponding area absent.
+ $("#filters").innerHTML=buttonGroup("遊戲類型",cat,"category")+buttonGroup("遊玩人數",players,"players")+buttonGroup("遊玩時間",times,"time");
+ $("#filters").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{let k=b.dataset.key,v=b.dataset.value;filters[k]=filters[k]===v?null:v;buildFilters();render()}));
+}
+function timeValue(s){let n=rangeNums(s)[0]||0;return /小時/.test(s)?n*60:n}
+function matches(g){
+ let term=norm($("#search").value);
+ if(term&&!norm([g.name,g.id,...g.vals].join(" ")).includes(term))return false;
+ if(filters.category&&facetCols.category>=0&&!splitVals(g.vals[facetCols.category]).includes(filters.category))return false;
+ if(filters.players&&facetCols.players>=0){let nums=rangeNums(g.vals[facetCols.players]),target=rangeNums(filters.players);if(!nums.length||!target.length||Math.min(...nums)!==target[0]||Math.max(...nums)!==(target[1]||target[0]))return false}
+ if(filters.time&&facetCols.time>=0){let val=rangeNums(g.vals[facetCols.time]);if(!val.length||!val.some(n=>`${n>=120?Math.round(n/60)+"小時":n+"分鐘"}`===filters.time))return false}
+ return true;
+}
+async function getImage(g){if(imageCache.has(g.id))return imageCache.get(g.id);try{let r=await fetch(BGG_API+g.id);if(!r.ok)throw Error();let x=new DOMParser().parseFromString(await r.text(),"text/xml"),it=x.querySelector("item"),image=it?.querySelector("image")?.textContent||"",name=it?.querySelector('name[type="primary"]')?.getAttribute("value")||"";let d={image,name};imageCache.set(g.id,d);return d}catch(e){let d={image:"",name:""};imageCache.set(g.id,d);return d}}
+function render(){
+ let list=games.filter(matches),sort=$("#sort").value;if(sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));if(sort==="id")list.sort((a,b)=>+a.id- +b.id);
+ $("#filtered").textContent=list.length;$("#total").textContent=games.length;$("#summary").textContent=filters.category||filters.players||filters.time||"桌遊清單";$("#summary2").textContent=`目前顯示 ${list.length} 款`;
+ $("#grid").innerHTML=list.map(g=>{let p=facetCols.players>=0?g.vals[facetCols.players]:"";let img=imageCache.get(g.id)?.image||"";return `<article class="card" data-id="${g.id}">${img?`<img loading="lazy" src="${esc(img)}" alt="">`:""}<span class="players">${esc(p||"BGG "+g.id)}</span><div class="content"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.vals.filter((v,i)=>v&&i!==facetCols.players).slice(0,2).join(" · "))}</div></div></article>`}).join("");
+ $("#grid").querySelectorAll(".card").forEach(el=>{let g=list.find(x=>x.id===el.dataset.id);el.addEventListener("click",()=>showDetail(g))});
+ $("#status").style.display=list.length?"none":"block";$("#status").textContent=games.length?"沒有符合條件的桌遊。":"尚未載入資料。";
+ // Load BGG images progressively without blocking list display.
+ list.forEach(g=>{if(!imageCache.has(g.id))getImage(g).then(d=>{let el=[...$("#grid").querySelectorAll(".card")].find(x=>x.dataset.id===g.id);if(el&&d.image&&!el.querySelector("img")){let im=document.createElement("img");im.src=d.image;im.alt="";im.loading="lazy";el.prepend(im)}})});
+}
+function showDetail(g){
+ $("#detailName").textContent=g.name;let rows=headers.map((h,i)=>[h,g.vals[i]]).filter(x=>x[1]);$("#detailTable").innerHTML="<table>"+rows.map(([h,v])=>`<tr><td>${esc(h)}</td><td>${esc(v)}</td></tr>`).join("")+"</table>";
+ $("#bggLink").href="https://boardgamegeek.com/boardgame/"+g.id;getImage(g).then(d=>$("#detailImage").src=d.image||"");$("#modal").classList.add("open")
+}
+async function load(){
+ $("#status").style.display="block";$("#status").textContent="正在讀取 Google 試算表…";
+ try{let r=await fetch(SHEET_CSV,{cache:"no-store"});if(!r.ok)throw Error("Google Sheets "+r.status);let rows=parseCSV(await r.text());games=makeGameObjects(rows);if(!games.length)throw Error("找不到有效的 BGG ID，請確認 BGG 工作表的欄位");filters={category:null,players:null,time:null};buildFilters();render()}catch(e){$("#status").textContent="讀取失敗："+e.message+"。請確認 BGG 工作表已發布為 CSV。"}
+}
+$("#search").addEventListener("input",render);$("#sort").addEventListener("change",render);$("#refresh").addEventListener("click",()=>{imageCache.clear();load()});$("#clear").addEventListener("click",()=>{filters={category:null,players:null,time:null};$("#search").value="";buildFilters();render()});$("#close").addEventListener("click",()=>$("#modal").classList.remove("open"));$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("open")});
+load();
+</script></body></html>
