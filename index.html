@@ -55,9 +55,9 @@ const norm=s=>String(s??"").trim().toLowerCase().replace(/[\s_\-（）()【】[\
 const aliases={id:["bggid","bgg編號","boardgamegeekid","遊戲id","編號","id"],name:["遊戲名稱","桌遊名稱","名稱","遊戲","name","title","boardgame"]};
 function findCol(hints){return headers.findIndex(h=>hints.includes(norm(h)))}
 function identify(rows){if(!rows.length)return;headers=rows[0].map(v=>v.trim());let idCol=findCol(aliases.id),nameCol=findCol(aliases.name),start=1;
- if(idCol<0){idCol=rows[0].findIndex(v=>/^\s*\d{3,8}\s*$/.test(v));if(idCol<0)idCol=0;start=0}
+ if(idCol<0){idCol=0}
  if(nameCol<0){nameCol=headers.findIndex((h,i)=>i!==idCol&&/(name|名稱|遊戲)/i.test(h));if(nameCol<0)nameCol=idCol===0?1:0}
- games=[];for(let i=start;i<rows.length;i++){const r=rows[i],m=String(r[idCol]||"").match(/\b\d{3,8}\b/);if(!m)continue;const vals={};headers.forEach((h,j)=>vals[h]=(r[j]||"").trim());games.push({id:m[0],name:(r[nameCol]||"").trim()||"BGG "+m[0],vals,source:i})}}
+ games=[];for(let i=start;i<rows.length;i++){const r=rows[i],name=(r[nameCol]||"").trim();if(!name||/^total$/i.test(name))continue;const rawId=String(r[idCol]||"").trim(),m=rawId.match(/\\b\\d{3,8}\\b/);const vals={};headers.forEach((h,j)=>vals[h]=(r[j]||"").trim());games.push({id:m?m[0]:"",name,vals,source:i,cacheKey:m?m[0]:"row_"+i})}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function detectFilters(){
  const rules=[
@@ -111,14 +111,21 @@ function matchesFilterValue(kind,raw,value){
  return lo<=b&&hi>=a;
 }
 function render(){const term=norm($("#search").value);let list=games.filter(g=>{const all=norm([g.name,g.id,...Object.values(g.vals)].join(" "));return all.includes(term)&&filterDefs.every(f=>{const chosen=activeFilters[f.id]||[];return !chosen.length||chosen.some(v=>matchesFilterValue(f.id,g.vals[f.key],v))})});
- const sort=$("#sort").value;if(sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));if(sort==="id")list.sort((a,b)=>Number(a.id)-Number(b.id));
+ const sort=$("#sort").value;if(sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));if(sort==="id")list.sort((a,b)=>(Number(a.id)||Infinity)-(Number(b.id)||Infinity));
  $("#count").textContent="顯示 "+list.length+" / "+games.length+" 款桌遊";const grid=$("#grid");grid.innerHTML="";
- list.forEach(g=>{const card=document.createElement("article");card.className="card";const cached=imageCache.get(g.id);const chips=filterDefs.slice(0,2).map(f=>g.vals[f.key]).filter(Boolean).slice(0,2);const descriptionKey=headers.find(h=>norm(h)==="description"||norm(h)==="描述");const playCount=descriptionKey?String(g.vals[descriptionKey]||"").trim():"";
- card.innerHTML='<div class="poster">'+(cached?.thumb?'<img loading="lazy" src="'+esc(cached.thumb)+'" alt="'+esc(g.name)+'">':'<div class="placeholder">圖片載入中…<br>BGG '+esc(g.id)+'</div>')+'</div><div class="info"><div class="name">'+esc(g.name)+'</div><div class="sub">BGG #'+esc(g.id)+'</div>'+(playCount?'<div class="plays">'+esc(playCount)+'</div>':'')+'<div class="chips">'+chips.map(v=>'<span class="chip">'+esc(v)+'</span>').join("")+'</div></div>';
+ list.forEach(g=>{const card=document.createElement("article");card.className="card";const cached=imageCache.get(g.cacheKey);const chips=filterDefs.slice(0,2).map(f=>g.vals[f.key]).filter(Boolean).slice(0,2);const descriptionKey=headers.find(h=>norm(h)==="description"||norm(h)==="描述");const playCount=descriptionKey?String(g.vals[descriptionKey]||"").trim():"";
+ card.innerHTML='<div class="poster">'+(cached?.thumb?'<img loading="lazy" src="'+esc(cached.thumb)+'" alt="'+esc(g.name)+'">':'<div class="placeholder">圖片載入中…</div>')+'</div><div class="info"><div class="name">'+esc(g.name)+'</div><div class="sub">BGG #'+esc(g.id)+'</div>'+(playCount?'<div class="plays">'+esc(playCount)+'</div>':'')+'<div class="chips">'+chips.map(v=>'<span class="chip">'+esc(v)+'</span>').join("")+'</div></div>';
  card.addEventListener("click",()=>showDetail(g));grid.append(card);if(!cached)getImage(g).then(d=>{if(d.thumb&&card.isConnected){const p=card.querySelector(".poster");if(p)p.innerHTML='<img loading="lazy" src="'+esc(d.thumb)+'" alt="'+esc(g.name)+'">'}})});
  $("#status").style.display=list.length?"none":"block";$("#status").textContent=games.length?"找不到符合條件的桌遊。":"尚未載入清單，請確認 CSV 來源。"}
 async function getImage(g){
- if(imageCache.has(g.id))return imageCache.get(g.id);
+ const cacheKey=g.cacheKey||g.id;
+ if(imageCache.has(cacheKey))return imageCache.get(cacheKey);
+ const imgCol=headers.find(h=>norm(h)==="imgurl"||norm(h)==="imageurl"||norm(h)==="圖片網址");
+ const sheetImage=imgCol?String(g.vals[imgCol]||"").trim():"";
+ if(!g.id){
+  const d={image:sheetImage,thumb:sheetImage,name:g.name};
+  imageCache.set(cacheKey,d);return d;
+ }
  try{
   const data=await new Promise((resolve,reject)=>{
    const callback="bggJsonp_"+g.id+"_"+Date.now()+"_"+Math.floor(Math.random()*10000);
@@ -130,11 +137,14 @@ async function getImage(g){
    script.src=BGG_PROXY+"?id="+encodeURIComponent(g.id)+"&callback="+encodeURIComponent(callback);
    document.head.appendChild(script);
   });
-  const image=data.image||"",thumb=data.thumbnail||image;
-  const d={image,thumb,name:data.name||""};imageCache.set(g.id,d);return d;
- }catch(e){console.warn("BGG image lookup failed for "+g.id,e);const d={image:"",thumb:"",error:true};imageCache.set(g.id,d);return d}
+  const image=data.image||sheetImage,thumb=data.thumbnail||image;
+  const d={image,thumb,name:data.name||g.name};imageCache.set(cacheKey,d);return d;
+ }catch(e){
+  console.warn("BGG image lookup failed for "+g.id,e);
+  const d={image:sheetImage,thumb:sheetImage,name:g.name,error:true};imageCache.set(cacheKey,d);return d;
+ }
 }
-async function showDetail(g){const d=await getImage(g);$("#detailImage").src=d.image||d.thumb||"";$("#detailName").textContent=d.name||g.name;$("#bggLink").href=BGG_PAGE+g.id;$("#detailTable").innerHTML='<table class="detail-table"><tbody>'+headers.map(h=>'<tr><td>'+esc(h)+'</td><td>'+esc(g.vals[h]||"—")+'</td></tr>').join("")+'<tr><td>BGG ID</td><td>'+esc(g.id)+'</td></tr></tbody></table>';$("#modal").classList.add("open")}
+async function showDetail(g){const d=await getImage(g);$("#detailImage").src=d.image||d.thumb||"";$("#detailName").textContent=d.name||g.name;$("#bggLink").style.display=g.id?"inline":"none";if(g.id)$("#bggLink").href=BGG_PAGE+g.id;$("#detailTable").innerHTML='<table class="detail-table"><tbody>'+headers.map(h=>'<tr><td>'+esc(h)+'</td><td>'+esc(g.vals[h]||"—")+'</td></tr>').join("")+(g.id?'<tr><td>BGG ID</td><td>'+esc(g.id)+'</td></tr>':'')+'</tbody></table>';$("#modal").classList.add("open")}
 async function load(){const status=$("#status");status.style.display="block";status.textContent="正在讀取 Google 試算表…";try{const res=await fetch(SHEET_CSV,{cache:"no-store"});if(!res.ok)throw Error("Google Sheets 回應 "+res.status);const rows=parseCSV(await res.text());identify(rows);if(!games.length)throw Error("找不到有效的 BGG ID，請確認 CSV 欄位");detectFilters();render();$("#updated").textContent="更新時間："+new Date().toLocaleString("zh-TW")}catch(e){status.textContent="無法載入清單："+e.message+"。請確認試算表已發布為 CSV，且工作表為 BGG。"}}
 $("#search").addEventListener("input",render);$("#sort").addEventListener("change",render);$("#refresh").addEventListener("click",()=>{imageCache.clear();load()});$("#reset").addEventListener("click",()=>{$("#search").value="";$("#sort").value="source";filterDefs.forEach(f=>activeFilters[f.id]=[]);detectFilters();render()});$("#close").addEventListener("click",()=>$("#modal").classList.remove("open"));$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("open")});load();
 </script>
