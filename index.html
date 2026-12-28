@@ -62,12 +62,13 @@ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function detectFilters(){
  const rules=[
   {id:"type",label:"種類",re:/(類型|種類|分類|機制|主題|category|type|mechanic|genre)/i,values:["家庭","日系","派對","陣營","策略","卡牌","骰子","抽象棋","合作"]},
-  {id:"players",label:"人數",re:/(人數|玩家|player)/i,values:["2人","3人","4人","5人","6人","7人","8人","9人","10人+"]},
+  {id:"players",label:"人數",re:/(人數|玩家|player)/i,values:["1人","2人","3人","4人","5人","6人","7人","8人","9人","10人+"]},
   {id:"time",label:"時間",re:/(遊戲時間|遊玩時間|時間|分鐘|playtime|playingtime|duration)/i,values:["15分鐘","30分鐘","45分鐘","1小時","2小時"]}
  ];
  filterDefs=[];
  for(const rule of rules){
-  const idx=headers.findIndex(h=>rule.re.test(h));
+  const headerAliases={type:["gametype"],players:["player"],time:["playtime"]};
+  const idx=headers.findIndex(h=>headerAliases[rule.id].includes(norm(h))||rule.re.test(h));
   if(idx<0)continue;
   const key=headers[idx];
   const values=rule.values.filter(v=>games.some(g=>matchesFilterValue(rule.id,g.vals[key],v)));
@@ -97,7 +98,7 @@ function matchesFilterValue(kind,raw,value){
  const s=String(raw||"").trim();
  if(!s)return false;
  if(kind==="type")return s.toLowerCase().includes(value.toLowerCase());
- const nums=(s.match(/\\d+(?:\\.\\d+)?/g)||[]).map(Number);
+ const nums=(s.match(/\d+(?:\.\d+)?/g)||[]).map(Number);
  if(!nums.length)return false;
  if(kind==="players"){
   const lo=Math.min(...nums),hi=Math.max(...nums),n=value==="10人+"?10:Number(value.replace("人",""));
