@@ -117,7 +117,23 @@ function render(){const term=norm($("#search").value);let list=games.filter(g=>{
  card.innerHTML='<div class="poster">'+(cached?.thumb?'<img loading="lazy" src="'+esc(cached.thumb)+'" alt="'+esc(g.name)+'">':'<div class="placeholder">圖片載入中…<br>BGG '+esc(g.id)+'</div>')+'</div><div class="info"><div class="name">'+esc(g.name)+'</div><div class="sub">BGG #'+esc(g.id)+'</div>'+(playCount?'<div class="plays">'+esc(playCount)+'</div>':'')+'<div class="chips">'+chips.map(v=>'<span class="chip">'+esc(v)+'</span>').join("")+'</div></div>';
  card.addEventListener("click",()=>showDetail(g));grid.append(card);if(!cached)getImage(g).then(d=>{if(d.thumb&&card.isConnected){const p=card.querySelector(".poster");if(p)p.innerHTML='<img loading="lazy" src="'+esc(d.thumb)+'" alt="'+esc(g.name)+'">'}})});
  $("#status").style.display=list.length?"none":"block";$("#status").textContent=games.length?"找不到符合條件的桌遊。":"尚未載入清單，請確認 CSV 來源。"}
-async function getImage(g){if(imageCache.has(g.id))return imageCache.get(g.id);try{const res=await fetch(BGG_PROXY+"?id="+encodeURIComponent(g.id),{cache:"force-cache"});if(!res.ok)throw Error("Image proxy HTTP "+res.status);const data=await res.json();const image=data.image||"",thumb=data.thumbnail||image;const d={image,thumb,name:data.name||""};imageCache.set(g.id,d);return d}catch(e){console.warn("BGG image lookup failed for "+g.id,e);const d={image:"",thumb:""};imageCache.set(g.id,d);return d}}
+async function getImage(g){
+ if(imageCache.has(g.id))return imageCache.get(g.id);
+ try{
+  const data=await new Promise((resolve,reject)=>{
+   const callback="bggJsonp_"+g.id+"_"+Date.now()+"_"+Math.floor(Math.random()*10000);
+   const script=document.createElement("script");
+   const cleanup=()=>{clearTimeout(timer);delete window[callback];script.remove()};
+   const timer=setTimeout(()=>{cleanup();reject(Error("BGG image proxy timeout"))},15000);
+   window[callback]=result=>{cleanup();resolve(result)};
+   script.onerror=()=>{cleanup();reject(Error("BGG image proxy request failed"))};
+   script.src=BGG_PROXY+"?id="+encodeURIComponent(g.id)+"&callback="+encodeURIComponent(callback);
+   document.head.appendChild(script);
+  });
+  const image=data.image||"",thumb=data.thumbnail||image;
+  const d={image,thumb,name:data.name||""};imageCache.set(g.id,d);return d;
+ }catch(e){console.warn("BGG image lookup failed for "+g.id,e);const d={image:"",thumb:"",error:true};imageCache.set(g.id,d);return d}
+}
 async function showDetail(g){const d=await getImage(g);$("#detailImage").src=d.image||d.thumb||"";$("#detailName").textContent=d.name||g.name;$("#bggLink").href=BGG_PAGE+g.id;$("#detailTable").innerHTML='<table class="detail-table"><tbody>'+headers.map(h=>'<tr><td>'+esc(h)+'</td><td>'+esc(g.vals[h]||"—")+'</td></tr>').join("")+'<tr><td>BGG ID</td><td>'+esc(g.id)+'</td></tr></tbody></table>';$("#modal").classList.add("open")}
 async function load(){const status=$("#status");status.style.display="block";status.textContent="正在讀取 Google 試算表…";try{const res=await fetch(SHEET_CSV,{cache:"no-store"});if(!res.ok)throw Error("Google Sheets 回應 "+res.status);const rows=parseCSV(await res.text());identify(rows);if(!games.length)throw Error("找不到有效的 BGG ID，請確認 CSV 欄位");detectFilters();render();$("#updated").textContent="更新時間："+new Date().toLocaleString("zh-TW")}catch(e){status.textContent="無法載入清單："+e.message+"。請確認試算表已發布為 CSV，且工作表為 BGG。"}}
 $("#search").addEventListener("input",render);$("#sort").addEventListener("change",render);$("#refresh").addEventListener("click",()=>{imageCache.clear();load()});$("#reset").addEventListener("click",()=>{$("#search").value="";$("#sort").value="source";filterDefs.forEach(f=>activeFilters[f.id]=[]);detectFilters();render()});$("#close").addEventListener("click",()=>$("#modal").classList.remove("open"));$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("open")});load();
