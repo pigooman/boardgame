@@ -10,7 +10,7 @@ header{background:#263b30;color:white;padding:26px max(18px,calc((100% - 1440px)
 main{max-width:1440px;margin:auto;padding:20px 18px 60px}.toolbar,.filters{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:11px}
 input,select,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:white;color:var(--ink)}
 input{flex:1;min-width:210px}select{max-width:100%;min-width:135px}button{cursor:pointer}.primary{background:var(--accent);color:white;border-color:var(--accent)}
-.filters{padding:13px;background:#ebe9e1;border-radius:12px;align-items:center}.filters select{background:white}.filter-label{font-size:13px;color:var(--muted);font-weight:650}
+.filters{display:grid;gap:10px;padding:14px;background:#ebe9e1;border-radius:12px;margin-bottom:14px}.filter-group{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.filter-label{font-size:13px;color:var(--muted);font-weight:700;min-width:76px}.filter-btn{padding:6px 12px;border-radius:20px;font-size:13px;background:#fff;border:1px solid #d8d8cf}.filter-btn.active{background:var(--accent);border-color:var(--accent);color:white}.filter-empty{font-size:13px;color:var(--muted)}
 .meta{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--muted);font-size:13px;margin:14px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:16px}.card{background:white;border:1px solid var(--line);border-radius:13px;overflow:hidden;cursor:pointer;transition:.15s;min-width:0}
 .card:hover{transform:translateY(-3px);box-shadow:0 8px 24px #263b3018}.poster{aspect-ratio:3/4;background:#e8e6df;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -48,7 +48,7 @@ footer{margin-top:25px;color:var(--muted);font-size:12px}
 <script>
 const SHEET_CSV="https://docs.google.com/spreadsheets/d/e/2PACX-1vS1aguspmMWUxSpVL8lMw2q7-3r80TE1SZtXBjMhzYgBj8YB4aBpIPdPxNFCz_mIi8mVweXRfMuhVR6/pub?output=csv";
 const BGG_API="https://boardgamegeek.com/xmlapi2/thing?id=",BGG_PAGE="https://boardgamegeek.com/boardgame/";
-let headers=[],games=[],imageCache=new Map(),filterDefs=[];
+let headers=[],games=[],imageCache=new Map(),filterDefs=[],activeFilters={};
 const $=s=>document.querySelector(s);
 function parseCSV(src){const out=[];let row=[],cell="",quoted=false;for(let i=0;i<src.length;i++){const c=src[i],n=src[i+1];if(c==='"'&&quoted&&n==='"'){cell+='"';i++}else if(c==='"')quoted=!quoted;else if(c===","&&!quoted){row.push(cell);cell=""}else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&n==="\n")i++;row.push(cell);if(row.some(v=>v.trim()))out.push(row);row=[];cell=""}else cell+=c}row.push(cell);if(row.some(v=>v.trim()))out.push(row);return out}
 const norm=s=>String(s??"").trim().toLowerCase().replace(/[\s_\-（）()【】[\]]/g,"");
@@ -59,12 +59,40 @@ function identify(rows){if(!rows.length)return;headers=rows[0].map(v=>v.trim());
  if(nameCol<0){nameCol=headers.findIndex((h,i)=>i!==idCol&&/(name|名稱|遊戲)/i.test(h));if(nameCol<0)nameCol=idCol===0?1:0}
  games=[];for(let i=start;i<rows.length;i++){const r=rows[i],m=String(r[idCol]||"").match(/\b\d{3,8}\b/);if(!m)continue;const vals={};headers.forEach((h,j)=>vals[h]=(r[j]||"").trim());games.push({id:m[0],name:(r[nameCol]||"").trim()||"BGG "+m[0],vals,source:i})}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function detectFilters(){const rules=[["類型／分類",/(類型|分類|機制|主題|category|type|mechanic|genre)/i],["遊玩人數",/(人數|玩家|player)/i],["遊戲時間",/(時間|分鐘|遊玩時間|playtime|playingtime|duration)/i]];
- filterDefs=[];for(const [label,re] of rules){const idx=headers.findIndex(h=>re.test(h));if(idx<0)continue;const key=headers[idx],values=[...new Set(games.map(g=>g.vals[key]).filter(Boolean))];if(values.length&&values.length<=100)filterDefs.push({label,key,values})}
- const used=new Set(filterDefs.map(f=>f.key));for(const key of headers){if(used.has(key)||/(id|編號|名稱|name|title)/i.test(key))continue;const values=[...new Set(games.map(g=>g.vals[key]).filter(Boolean))];if(values.length>1&&values.length<=18)filterDefs.push({label:key,key,values})}
- const root=$("#filters");root.innerHTML='<span class="filter-label">篩選條件</span>';filterDefs.forEach((f,i)=>{const sel=document.createElement("select");sel.dataset.key=f.key;sel.innerHTML='<option value="">'+esc(f.label)+'：全部</option>'+f.values.sort((a,b)=>a.localeCompare(b,"zh-Hant")).map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join("");sel.addEventListener("change",render);root.append(sel)})}
-function selectedFilters(){return [...$("#filters").querySelectorAll("select")].map(s=>[s.dataset.key,s.value]).filter(x=>x[1])}
-function render(){const term=norm($("#search").value),selected=selectedFilters();let list=games.filter(g=>{const all=norm([g.name,g.id,...Object.values(g.vals)].join(" "));return all.includes(term)&&selected.every(([k,v])=>g.vals[k]===v)});
+function detectFilters(){
+ const rules=[
+  {id:"type",label:"種類",re:/(類型|種類|分類|機制|主題|category|type|mechanic|genre)/i},
+  {id:"players",label:"人數",re:/(人數|玩家|player)/i},
+  {id:"time",label:"時間",re:/(遊戲時間|遊玩時間|時間|分鐘|playtime|playingtime|duration)/i}
+ ];
+ filterDefs=[];
+ for(const rule of rules){
+  let idx=headers.findIndex(h=>rule.re.test(h));
+  if(idx<0)continue;
+  const key=headers[idx],values=[...new Set(games.map(g=>g.vals[key]).filter(Boolean))];
+  if(values.length&&values.length<=100)filterDefs.push({id:rule.id,label:rule.label,key,values});
+ }
+ activeFilters={};filterDefs.forEach(f=>activeFilters[f.id]=[]);
+ const root=$("#filters");root.innerHTML="";
+ if(!filterDefs.length){root.innerHTML='<span class="filter-empty">試算表中尚未辨識到種類、人數或時間欄位。</span>';return}
+ filterDefs.forEach(f=>{
+  const group=document.createElement("div");group.className="filter-group";
+  const label=document.createElement("span");label.className="filter-label";label.textContent=f.label;group.append(label);
+  const values=["全部",...f.values.sort((a,b)=>a.localeCompare(b,"zh-Hant"))];
+  values.forEach((value,i)=>{
+   const btn=document.createElement("button");btn.type="button";btn.className="filter-btn"+(i===0?" active":"");btn.textContent=value;
+   btn.addEventListener("click",()=>{
+    if(i===0)activeFilters[f.id]=[];
+    else {const selected=activeFilters[f.id];const at=selected.indexOf(value);if(at>=0)selected.splice(at,1);else selected.push(value)}
+    group.querySelectorAll("button").forEach((b,j)=>b.classList.toggle("active",j===0?activeFilters[f.id].length===0:activeFilters[f.id].includes(values[j])));
+    render();
+   });
+   group.append(btn);
+  });
+  root.append(group);
+ });
+}
+function render(){const term=norm($("#search").value);let list=games.filter(g=>{const all=norm([g.name,g.id,...Object.values(g.vals)].join(" "));return all.includes(term)&&filterDefs.every(f=>{const chosen=activeFilters[f.id]||[];return !chosen.length||chosen.includes(g.vals[f.key])})});
  const sort=$("#sort").value;if(sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));if(sort==="id")list.sort((a,b)=>Number(a.id)-Number(b.id));
  $("#count").textContent="顯示 "+list.length+" / "+games.length+" 款桌遊";const grid=$("#grid");grid.innerHTML="";
  list.forEach(g=>{const card=document.createElement("article");card.className="card";const cached=imageCache.get(g.id);const chips=filterDefs.slice(0,2).map(f=>g.vals[f.key]).filter(Boolean).slice(0,2);
@@ -74,6 +102,6 @@ function render(){const term=norm($("#search").value),selected=selectedFilters()
 async function getImage(g){if(imageCache.has(g.id))return imageCache.get(g.id);try{const res=await fetch(BGG_API+encodeURIComponent(g.id));if(!res.ok)throw Error();const xml=new DOMParser().parseFromString(await res.text(),"text/xml"),item=xml.querySelector("item"),image=item?.querySelector("image")?.textContent?.trim()||"",thumb=item?.querySelector("thumbnail")?.textContent?.trim()||image,name=item?.querySelector('name[type="primary"]')?.getAttribute("value");const d={image,thumb,name};imageCache.set(g.id,d);return d}catch(e){const d={image:"",thumb:""};imageCache.set(g.id,d);return d}}
 async function showDetail(g){const d=await getImage(g);$("#detailImage").src=d.image||d.thumb||"";$("#detailName").textContent=d.name||g.name;$("#bggLink").href=BGG_PAGE+g.id;$("#detailTable").innerHTML='<table class="detail-table"><tbody>'+headers.map(h=>'<tr><td>'+esc(h)+'</td><td>'+esc(g.vals[h]||"—")+'</td></tr>').join("")+'<tr><td>BGG ID</td><td>'+esc(g.id)+'</td></tr></tbody></table>';$("#modal").classList.add("open")}
 async function load(){const status=$("#status");status.style.display="block";status.textContent="正在讀取 Google 試算表…";try{const res=await fetch(SHEET_CSV,{cache:"no-store"});if(!res.ok)throw Error("Google Sheets 回應 "+res.status);const rows=parseCSV(await res.text());identify(rows);if(!games.length)throw Error("找不到有效的 BGG ID，請確認 CSV 欄位");detectFilters();render();$("#updated").textContent="更新時間："+new Date().toLocaleString("zh-TW")}catch(e){status.textContent="無法載入清單："+e.message+"。請確認試算表已發布為 CSV，且工作表為 BGG。"}}
-$("#search").addEventListener("input",render);$("#sort").addEventListener("change",render);$("#refresh").addEventListener("click",()=>{imageCache.clear();load()});$("#reset").addEventListener("click",()=>{$("#search").value="";$("#sort").value="source";$("#filters").querySelectorAll("select").forEach(s=>s.value="");render()});$("#close").addEventListener("click",()=>$("#modal").classList.remove("open"));$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("open")});load();
+$("#search").addEventListener("input",render);$("#sort").addEventListener("change",render);$("#refresh").addEventListener("click",()=>{imageCache.clear();load()});$("#reset").addEventListener("click",()=>{$("#search").value="";$("#sort").value="source";filterDefs.forEach(f=>activeFilters[f.id]=[]);detectFilters();render()});$("#close").addEventListener("click",()=>$("#modal").classList.remove("open"));$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("open")});load();
 </script>
 </body></html>
