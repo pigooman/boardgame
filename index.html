@@ -23,7 +23,7 @@ input{flex:1;min-width:210px}select{max-width:100%;min-width:135px}button{cursor
 .dialog-image{background:#efeee9;display:flex;align-items:center;justify-content:center;min-height:300px}.dialog-image img{width:100%;max-height:78vh;object-fit:contain}
 .dialog-body{padding:22px}.dialog h2{margin:0 0 12px}.close{float:right}.dialog a{color:var(--accent);font-weight:650}
 .detail-table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}.detail-table td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}.detail-table td:first-child{color:var(--muted);width:34%;white-space:nowrap}
-footer{margin-top:25px;color:var(--muted);font-size:12px}
+footer{margin-top:25px;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;display:flex;flex-direction:column;gap:5px}footer #updated{text-align:right}
 @media(max-width:620px){header{padding:21px 17px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dialog{grid-template-columns:1fr}.dialog-image{min-height:210px;max-height:42vh}.dialog-image img{max-height:40vh}.dialog-body{padding:16px}.filters select{flex:1;min-width:120px}}
 </style>
 </head>
@@ -37,9 +37,9 @@ footer{margin-top:25px;color:var(--muted);font-size:12px}
   <button id="reset">清除篩選</button>
  </div>
  <div class="filters" id="filters"><span class="filter-label">篩選條件</span></div>
- <div class="meta"><span id="count">準備載入…</span><span id="updated"></span></div>
+ <div class="meta"><div class="count-line"><span id="count">準備載入…</span><span id="plays-total"></span></div></div>
  <div id="status" class="status">正在讀取 Google 試算表…</div><section id="grid" class="grid"></section>
- <footer>清單資料來自 Google 試算表；遊戲圖片與 BGG 資訊由 BoardGameGeek 提供。若圖片未顯示，可稍後重新整理。</footer>
+ <footer><span>清單資料來自 Google 試算表；遊戲圖片與 BGG 資訊由 BoardGameGeek 提供。若圖片未顯示，可稍後重新整理。</span><span id="updated"></span></footer>
 </main>
 <div class="modal" id="modal"><div class="dialog">
  <div class="dialog-image"><img id="detailImage" alt=""></div>
@@ -114,7 +114,7 @@ function matchesFilterValue(kind,raw,value){
 }
 function render(){const term=norm($("#search").value);let list=games.filter(g=>{const all=norm([g.name,g.id,...Object.values(g.vals)].join(" "));return all.includes(term)&&filterDefs.every(f=>{const chosen=activeFilters[f.id]||[];return !chosen.length||chosen.some(v=>matchesFilterValue(f.id,g.vals[f.key],v))})});
  const sort=$("#sort").value;if(sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));if(sort==="id")list.sort((a,b)=>(Number(a.id)||Infinity)-(Number(b.id)||Infinity));
- $("#count").textContent="顯示 "+list.length+" / "+games.length+" 款桌遊"+(totalPlays?"　"+totalPlays:"");const grid=$("#grid");grid.innerHTML="";
+ $("#count").textContent="顯示 "+list.length+" / "+games.length+" 款桌遊";$("#plays-total").textContent=totalPlays||"";const grid=$("#grid");grid.innerHTML="";
  list.forEach(g=>{const card=document.createElement("article");card.className="card";const cached=imageCache.get(g.cacheKey);const typeFilter=filterDefs.find(f=>f.id==="type"),playerFilter=filterDefs.find(f=>f.id==="players");const posterTags=[typeFilter?g.vals[typeFilter.key]:"",playerFilter?g.vals[playerFilter.key]:""].filter(Boolean);const descriptionKey=headers.find(h=>norm(h)==="description"||norm(h)==="描述");const playCount=descriptionKey?String(g.vals[descriptionKey]||"").trim():"";
  card.innerHTML='<div class="poster'+(String(g.name).includes("忍者大師")?" compact-poster":"")+'">'+(cached?.thumb?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(cached.thumb)+'" alt="'+esc(g.name)+'">':'<div class="placeholder">圖片載入中…</div>')+(posterTags.length?'<div class="poster-tags">'+posterTags.map(v=>'<span class="poster-tag">'+esc(v)+'</span>').join("")+'</div>':'')+'</div><div class="info"><div class="title-row"><div class="name">'+esc(g.name)+'</div>'+(playCount?'<div class="plays">'+esc(playCount)+'</div>':'')+'</div></div>';
  card.addEventListener("click",()=>showDetail(g));grid.append(card);const initialImg=card.querySelector(".poster img");if(initialImg&&g.id)bindImageFallback(initialImg,cached.thumb);if(!cached)getImage(g).then(d=>{if(card.isConnected){const p=card.querySelector(".poster");if(p){p.innerHTML=d.thumb?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(d.thumb)+'" alt="'+esc(g.name)+'">' : '<div class="placeholder">圖片暫時無法載入</div>';if(posterTags.length){const tags=document.createElement("div");tags.className="poster-tags";tags.innerHTML=posterTags.map(v=>'<span class="poster-tag">'+esc(v)+'</span>').join("");p.append(tags);};const loadedImg=p.querySelector("img");if(loadedImg&&g.id)bindImageFallback(loadedImg,d.thumb)}}})});
