@@ -161,10 +161,13 @@ async function getImage(g){
  const cacheKey=g.cacheKey||g.id;
  if(imageCache.has(cacheKey))return imageCache.get(cacheKey);
  const imgCol=headers.find(h=>norm(h)==="imgurl"||norm(h)==="imageurl"||norm(h)==="圖片網址");
+ const githubImgCol=headers.find(h=>norm(h)==="githubimg");
  const sheetImage=imgCol?cleanSheetImageUrl(g.vals[imgCol]):"";
- // No BGG ID: use the Imgur URL from the sheet directly, without calling BGG or an image proxy.
+ const githubImage=githubImgCol?cleanSheetImageUrl(g.vals[githubImgCol]):"";
+ // No BGG ID: use the GitHub-hosted image first; fall back to the original sheet URL.
  if(!g.id){
-  const d={image:sheetImage,thumb:sheetImage,name:g.name,error:!sheetImage};
+  const preferredImage=githubImage||sheetImage;
+  const d={image:preferredImage,thumb:preferredImage,name:g.name,error:!preferredImage};
   imageCache.set(cacheKey,d);return d;
  }
  try{
