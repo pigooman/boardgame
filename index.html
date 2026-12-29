@@ -106,9 +106,11 @@ function matchesFilterValue(kind,raw,value){
  }
  const toMinutes=n=>/小時|小时|hour|hr/i.test(s)?n*60:n;
  const lo=toMinutes(Math.min(...nums)),hi=toMinutes(Math.max(...nums));
- const buckets={"15分鐘":[0,15],"30分鐘":[16,30],"45分鐘":[31,45],"1小時":[46,60],"2小時":[61,120]};
- const [a,b]=buckets[value];
- return lo<=b&&hi>=a;
+ // Match the selected duration as a point in the stated range.
+ // For example, 60~90 minutes matches 1 hour, but not 2 hours (120 minutes).
+ const targets={"15分鐘":15,"30分鐘":30,"45分鐘":45,"1小時":60,"2小時":120};
+ const target=targets[value];
+ return Number.isFinite(target)&&lo<=target&&hi>=target;
 }
 function render(){const term=norm($("#search").value);let list=games.filter(g=>{const all=norm([g.name,g.id,...Object.values(g.vals)].join(" "));return all.includes(term)&&filterDefs.every(f=>{const chosen=activeFilters[f.id]||[];return !chosen.length||chosen.some(v=>matchesFilterValue(f.id,g.vals[f.key],v))})});
  const sort=$("#sort").value;if(sort==="name")list.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));if(sort==="id")list.sort((a,b)=>(Number(a.id)||Infinity)-(Number(b.id)||Infinity));
