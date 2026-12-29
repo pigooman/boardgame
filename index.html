@@ -121,10 +121,7 @@ function cleanImageUrl(value){
  let raw=String(value||"").trim();
  const formula=raw.match(/(?:IMAGE|HYPERLINK)\s*\(\s*"([^"]+)"/i);
  if(formula)raw=formula[1];
- // Also accept a pasted Markdown hyperlink: [label](https://i.imgur.com/xxx.png)
- const markdown=raw.match(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/i);
- if(markdown)raw=markdown[1];
- const match=raw.match(/https?:\/\/[^\s"'<>()[\]]+/i);
+ const match=raw.match(/https?:\/\/[^\s"'<>]+/i);
  return (match?match[0]:raw).replace(/[)\]，,；;]+$/,"");
 }
 function bindImageFallback(img,url){
