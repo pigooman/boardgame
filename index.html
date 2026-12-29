@@ -117,6 +117,17 @@ function render(){const term=norm($("#search").value);let list=games.filter(g=>{
  card.innerHTML='<div class="poster">'+(cached?.thumb?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(cached.thumb)+'" alt="'+esc(g.name)+'">':'<div class="placeholder">圖片載入中…</div>')+'</div><div class="info"><div class="name">'+esc(g.name)+'</div><div class="sub">BGG #'+esc(g.id)+'</div>'+(playCount?'<div class="plays">'+esc(playCount)+'</div>':'')+'<div class="chips">'+chips.map(v=>'<span class="chip">'+esc(v)+'</span>').join("")+'</div></div>';
  card.addEventListener("click",()=>showDetail(g));grid.append(card);const initialImg=card.querySelector(".poster img");if(initialImg&&g.id)bindImageFallback(initialImg,cached.thumb);if(!cached)getImage(g).then(d=>{if(card.isConnected){const p=card.querySelector(".poster");if(p){p.innerHTML=d.thumb?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(d.thumb)+'" alt="'+esc(g.name)+'">':'<div class="placeholder">圖片暫時無法載入</div>';const loadedImg=p.querySelector("img");if(loadedImg&&g.id)bindImageFallback(loadedImg,d.thumb)}}})});
  $("#status").style.display=list.length?"none":"block";$("#status").textContent=games.length?"找不到符合條件的桌遊。":"尚未載入清單，請確認 CSV 來源。"}
+function cleanSheetImageUrl(value){
+ let raw=String(value||"").trim();
+ const formula=raw.match(/(?:IMAGE|HYPERLINK)\s*\(\s*"([^"]+)"/i);
+ if(formula)raw=formula[1];
+ const start=raw.search(/https?:\/\//i);
+ if(start<0)return "";
+ raw=raw.slice(start);
+ const end=raw.search(/[)\]\s"'<>]/);
+ if(end>=0)raw=raw.slice(0,end);
+ return raw.replace(/[),.;]+$/,"");
+}
 function cleanImageUrl(value){
  let raw=String(value||"").trim();
  const formula=raw.match(/(?:IMAGE|HYPERLINK)\s*\(\s*"([^"]+)"/i);
@@ -150,7 +161,7 @@ async function getImage(g){
  const cacheKey=g.cacheKey||g.id;
  if(imageCache.has(cacheKey))return imageCache.get(cacheKey);
  const imgCol=headers.find(h=>norm(h)==="imgurl"||norm(h)==="imageurl"||norm(h)==="圖片網址");
- const sheetImage=imgCol?cleanImageUrl(g.vals[imgCol]):"";
+ const sheetImage=imgCol?cleanSheetImageUrl(g.vals[imgCol]):"";
  // No BGG ID: use the Imgur URL from the sheet directly, without calling BGG or an image proxy.
  if(!g.id){
   const d={image:sheetImage,thumb:sheetImage,name:g.name,error:!sheetImage};
