@@ -164,9 +164,11 @@ async function getImage(g){
  const githubImgCol=headers.find(h=>norm(h)==="githubimg");
  const sheetImage=imgCol?cleanSheetImageUrl(g.vals[imgCol]):"";
  const githubImage=githubImgCol?cleanSheetImageUrl(g.vals[githubImgCol]):"";
- // No BGG ID: use the GitHub-hosted image first; fall back to the original sheet URL.
+ // Use GitHub's raw file host for direct image delivery; retain Pages URL as a fallback.
+ const rawGithubImage=githubImage.replace(/^https:\/\/pigooman\.github\.io\/boardgame\//i,"https://raw.githubusercontent.com/pigooman/boardgame/main/");
+ // No BGG ID: prefer the uploaded GitHub image, then fall back to the original sheet URL.
  if(!g.id){
-  const preferredImage=githubImage||sheetImage;
+  const preferredImage=rawGithubImage||githubImage||sheetImage;
   const d={image:preferredImage,thumb:preferredImage,name:g.name,error:!preferredImage};
   imageCache.set(cacheKey,d);return d;
  }
@@ -187,7 +189,8 @@ async function getImage(g){
   imageCache.set(cacheKey,d);return d;
  }catch(e){
   console.warn("BGG token proxy failed for "+g.id,e);
-  const d={image:sheetImage,thumb:sheetImage,name:g.name,error:true};
+  const fallbackImage=rawGithubImage||githubImage||sheetImage;
+  const d={image:fallbackImage,thumb:fallbackImage,name:g.name,error:true};
   imageCache.set(cacheKey,d);return d;
  }
 }
