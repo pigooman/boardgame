@@ -120,7 +120,7 @@ function render(){const term=norm($("#search").value);let list=games.filter(g=>{
 function bindImageFallback(img,url){
  if(!img||!url)return;
  img.onerror=()=>{
-  if(!img.dataset.proxyTried&&/imgur\\.com\\//i.test(url)){
+  if(!img.dataset.proxyTried&&/imgur\.com\//i.test(url)){
    img.dataset.proxyTried="1";
    img.src="https://images.weserv.nl/?url="+encodeURIComponent(url);
    return;
