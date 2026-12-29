@@ -47,7 +47,7 @@ footer{margin-top:25px;color:var(--muted);font-size:12px}
 </div></div>
 <script>
 const SHEET_CSV="https://docs.google.com/spreadsheets/d/e/2PACX-1vS1aguspmMWUxSpVL8lMw2q7-3r80TE1SZtXBjMhzYgBj8YB4aBpIPdPxNFCz_mIi8mVweXRfMuhVR6/pub?output=csv";
-const BGG_PROXY="https://script.google.com/macros/s/AKfycbym8NmV1KXTbXvGzdU_FqtMz2VjnNYgD56fq4YvBnay4h-z42wlWuBGBh20g_5KI9CCfQ/exec",BGG_PAGE="https://boardgamegeek.com/boardgame/";
+const BGG_API="https://boardgamegeek.com/xmlapi2/thing?id=",BGG_PAGE="https://boardgamegeek.com/boardgame/";
 let headers=[],games=[],imageCache=new Map(),filterDefs=[],activeFilters={};
 const $=s=>document.querySelector(s);
 function parseCSV(src){const out=[];let row=[],cell="",quoted=false;for(let i=0;i<src.length;i++){const c=src[i],n=src[i+1];if(c==='"'&&quoted&&n==='"'){cell+='"';i++}else if(c==='"')quoted=!quoted;else if(c===","&&!quoted){row.push(cell);cell=""}else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&n==="\n")i++;row.push(cell);if(row.some(v=>v.trim()))out.push(row);row=[];cell=""}else cell+=c}row.push(cell);if(row.some(v=>v.trim()))out.push(row);return out}
@@ -127,20 +127,16 @@ async function getImage(g){
   imageCache.set(cacheKey,d);return d;
  }
  try{
-  const res=await fetch(BGG_PROXY+"?id="+encodeURIComponent(g.id)+"&t="+Date.now(),{cache:"no-store"});
-  if(!res.ok)throw Error("Image proxy HTTP "+res.status);
-  const body=(await res.text()).trim();
-  let data;
-  try{data=JSON.parse(body)}catch(parseError){
-   const match=body.match(/^[a-zA-Z_$][\\w$]*\\((\\{[\\s\\S]*\\})\\);?$/);
-   if(!match)throw Error("Unexpected proxy response: "+body.slice(0,120));
-   data=JSON.parse(match[1]);
-  }
-  if(data.error)throw Error(data.error+(data.status?": "+data.status:""));
-  const image=data.image||sheetImage,thumb=data.thumbnail||image;
-  const d={image,thumb,name:data.name||g.name,error:!thumb};imageCache.set(cacheKey,d);return d;
+  const res=await fetch(BGG_API+encodeURIComponent(g.id));
+  if(!res.ok)throw Error("BGG API HTTP "+res.status);
+  const xml=new DOMParser().parseFromString(await res.text(),"text/xml");
+  const item=xml.querySelector("item");
+  const image=item?.querySelector("image")?.textContent?.trim()||sheetImage;
+  const thumb=item?.querySelector("thumbnail")?.textContent?.trim()||image;
+  const name=item?.querySelector('name[type="primary"]')?.getAttribute("value")||g.name;
+  const d={image,thumb,name,error:!thumb};imageCache.set(cacheKey,d);return d;
  }catch(e){
-  console.warn("BGG image lookup failed for "+g.id,e);
+  console.warn("BGG API image lookup failed for "+g.id,e);
   const d={image:sheetImage,thumb:sheetImage,name:g.name,error:true};imageCache.set(cacheKey,d);return d;
  }
 }
