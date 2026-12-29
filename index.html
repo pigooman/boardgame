@@ -57,7 +57,7 @@ function findCol(hints){return headers.findIndex(h=>hints.includes(norm(h)))}
 function identify(rows){if(!rows.length)return;headers=rows[0].map(v=>v.trim());let idCol=findCol(aliases.id),nameCol=findCol(aliases.name),start=1;
  if(idCol<0){idCol=0}
  if(nameCol<0){nameCol=headers.findIndex((h,i)=>i!==idCol&&/(name|名稱|遊戲)/i.test(h));if(nameCol<0)nameCol=idCol===0?1:0}
- games=[];for(let i=start;i<rows.length;i++){const r=rows[i],name=(r[nameCol]||"").trim();if(!name||/^total$/i.test(name))continue;const rawId=String(r[idCol]||"").trim(),m=rawId.match(/\\b\\d{3,8}\\b/);const vals={};headers.forEach((h,j)=>vals[h]=(r[j]||"").trim());games.push({id:m?m[0]:"",name,vals,source:i,cacheKey:m?m[0]:"row_"+i})}}
+ games=[];for(let i=start;i<rows.length;i++){const r=rows[i],name=(r[nameCol]||"").trim();if(!name||/^total$/i.test(name))continue;const rawId=String(r[idCol]||"").trim(),m=rawId.match(/\d{1,10}/);const vals={};headers.forEach((h,j)=>vals[h]=(r[j]||"").trim());games.push({id:m?m[0]:"",name,vals,source:i,cacheKey:m?m[0]:"row_"+i})}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function detectFilters(){
  const rules=[
